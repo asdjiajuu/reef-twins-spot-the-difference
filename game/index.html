@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reef Twins — Spot the Difference</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink: #eaf7ff; --dim: #9fd3e8; --panel: rgba(6, 42, 66, .72);
+    --accent: #ffd166; --good: #5eeaa0; --bad: #ff6b81;
+  }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink); min-height: 100vh; overflow-x: hidden;
+    background: linear-gradient(180deg, #0b5e7a 0%, #074a6e 38%, #042f52 72%, #021c36 100%);
+  }
+  body::before, body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(600px 300px at 18% -5%, rgba(160,240,255,.28), transparent 60%),
+      radial-gradient(700px 380px at 85% -8%, rgba(120,220,255,.20), transparent 60%),
+      radial-gradient(500px 500px at 50% 115%, rgba(0,180,200,.16), transparent 65%);
+  }
+  body::after { animation: shimmer 7s ease-in-out infinite alternate; opacity: .7; }
+  @keyframes shimmer { from { transform: translateX(-14px); } to { transform: translateX(14px); } }
+  .wrap { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 18px 16px 34px; }
+  header { text-align: center; margin-bottom: 12px; }
+  h1 {
+    font-size: clamp(30px, 5vw, 52px); letter-spacing: .5px; font-weight: 900;
+    background: linear-gradient(92deg, #b8f3ff, #5eeaa0 45%, #ffd166 90%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 3px 10px rgba(0,0,0,.45));
+  }
+  .tag { color: var(--dim); font-size: clamp(13px, 2vw, 16px); margin-top: 2px; }
+  .hud {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center;
+    margin: 12px 0 10px;
+  }
+  .chip {
+    background: var(--panel); border: 1px solid rgba(150,220,255,.35); border-radius: 999px;
+    padding: 7px 16px; font-weight: 700; font-size: 15px; backdrop-filter: blur(4px);
+    min-width: 104px; text-align: center;
+  }
+  .chip small { display: block; font-size: 10px; letter-spacing: 1.6px; color: var(--dim); font-weight: 800; }
+  .chip.warn { color: var(--bad); border-color: var(--bad); animation: blink .5s steps(2) infinite; }
+  @keyframes blink { 50% { background: rgba(120,10,30,.75); } }
+  .dots { display: flex; gap: 6px; justify-content: center; margin: 2px 0 12px; min-height: 14px; }
+  .dot { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(180,235,255,.75); transition: all .25s; }
+  .dot.on { background: var(--good); border-color: var(--good); box-shadow: 0 0 10px var(--good); transform: scale(1.15); }
+  .boards { display: flex; gap: 16px; justify-content: center; align-items: flex-start; }
+  .board { flex: 1 1 0; max-width: 600px; }
+  .board .cap {
+    text-align: center; font-weight: 800; letter-spacing: 2px; font-size: 12px;
+    color: var(--dim); margin-bottom: 6px; text-transform: uppercase;
+  }
+  .frame {
+    position: relative; border-radius: 18px; padding: 6px;
+    background: linear-gradient(160deg, rgba(140,230,255,.55), rgba(20,90,130,.55));
+    box-shadow: 0 18px 44px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  canvas { display: block; width: 100%; height: auto; border-radius: 13px; cursor: crosshair; touch-action: manipulation; }
+  .frame.shake { animation: shake .38s; }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px); }
+    40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(4px); }
+  }
+  .bar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  button {
+    font: inherit; font-weight: 800; cursor: pointer; border: 0; border-radius: 999px;
+    padding: 11px 24px; font-size: 15px; color: #06324a;
+    background: linear-gradient(180deg, #ffe29a, var(--accent));
+    box-shadow: 0 6px 18px rgba(0,0,0,.4), inset 0 1px 0 #fff8;
+    transition: transform .12s, filter .12s;
+  }
+  button:hover { transform: translateY(-2px); filter: brightness(1.06); }
+  button:active { transform: translateY(0) scale(.97); }
+  button.ghost { background: var(--panel); color: var(--ink); border: 1px solid rgba(150,220,255,.45); box-shadow: none; }
+  button:disabled { opacity: .45; cursor: default; transform: none; }
+  .tip { text-align: center; color: var(--dim); margin-top: 12px; font-size: 14px; min-height: 20px; }
+  .tip b { color: var(--accent); }
+  .overlay {
+    position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
+    background: rgba(2, 22, 40, .66); backdrop-filter: blur(5px); padding: 18px;
+  }
+  .overlay[hidden] { display: none; }
+  .card {
+    max-width: 560px; width: 100%; text-align: center; border-radius: 24px; padding: 34px 30px 30px;
+    background: linear-gradient(170deg, rgba(10,70,105,.96), rgba(4,38,66,.97));
+    border: 1px solid rgba(150,225,255,.45); box-shadow: 0 30px 70px rgba(0,0,0,.6);
+    animation: pop .35s cubic-bezier(.2,1.6,.4,1);
+  }
+  @keyframes pop { from { transform: scale(.85) translateY(16px); opacity: 0; } }
+  .card h2 { font-size: clamp(26px, 4.5vw, 38px); margin-bottom: 10px; }
+  .card p { color: var(--dim); line-height: 1.55; font-size: 16px; margin-bottom: 14px; }
+  .card .big { font-size: 44px; font-weight: 900; color: var(--accent); margin: 6px 0; }
+  .stars { font-size: 40px; letter-spacing: 8px; color: #3d6b84; margin: 4px 0 10px; }
+  .stars .lit { color: var(--accent); text-shadow: 0 0 18px rgba(255,209,102,.8); }
+  .how { text-align: left; margin: 0 auto 18px; max-width: 420px; line-height: 1.9; color: var(--ink); font-size: 15px; }
+  footer { text-align: center; color: rgba(159,211,232,.65); font-size: 12.5px; margin-top: 22px; }
+  @media (max-width: 760px) {
+    .boards { flex-direction: column; align-items: center; }
+    .board { width: 100%; max-width: 560px; }
+    .chip { min-width: 86px; padding: 6px 10px; font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🐠 Reef Twins 🪸</h1>
+    <div class="tag">Two reefs that look the same… but aren't. Spot every difference before the tide runs out!</div>
+  </header>
+
+  <div class="hud">
+    <div class="chip"><small>LEVEL</small><span id="hLevel">1 / 8</span></div>
+    <div class="chip"><small>REEF</small><span id="hName">Sunlit Shallows</span></div>
+    <div class="chip"><small>FOUND</small><span id="hFound">0 / 3</span></div>
+    <div class="chip" id="chipTime"><small>TIME</small><span id="hTime">1:30</span></div>
+    <div class="chip"><small>SCORE</small><span id="hScore">0</span></div>
+    <div class="chip"><small>COMBO</small><span id="hCombo">×1</span></div>
+  </div>
+  <div class="dots" id="dots"></div>
+
+  <div class="boards">
+    <div class="board">
+      <div class="cap">Original reef</div>
+      <div class="frame" id="frameL"><canvas id="cvL" width="560" height="420"></canvas></div>
+    </div>
+    <div class="board">
+      <div class="cap">Twin reef</div>
+      <div class="frame" id="frameR"><canvas id="cvR" width="560" height="420"></canvas></div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button id="btnHint">💡 Hint (−150)</button>
+    <button id="btnRestart" class="ghost">↺ Restart level</button>
+    <button id="btnSound" class="ghost">🔊 Sound on</button>
+  </div>
+  <div class="tip" id="tip">Click a difference on <b>either</b> reef. Wrong clicks cost <b>3 seconds</b>!</div>
+  <footer>Reef Twins · 8 hand-tuned reefs from sunlit shallows to the glowing abyss · best score saved on this device</footer>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="card" id="card"></div>
+</div>
+
+<script>
+"use strict";
+/* ================= Reef Twins =================
+   A spot-the-difference dive. Every reef is drawn procedurally on canvas;
+   the twin is the same scene with a handful of mutations. Click either
+   side to mark a difference. 8 levels, sinking deeper each time.      */
+const W = 560, H = 420, SAND_Y = 352;
+const cvL = document.getElementById("cvL"), cvR = document.getElementById("cvR");
+const ctxL = cvL.getContext("2d"), ctxR = cvR.getContext("2d");
+const $ = id => document.getElementById(id);
+
+/* ---------- seeded rng so every reef is the same for everyone ---------- */
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+const lerp = (a, b, t) => a + (b - a) * t;
+function mix(c1, c2, t) { // [r,g,b] -> css
+  return `rgb(${c1.map((v, i) => Math.round(lerp(v, c2[i], t))).join(",")})`;
+}
+
+/* ---------- levels: deeper = darker, more differences ---------- */
+const LEVELS = [
+  { name: "Sunlit Shallows", diffs: 3, time: 90,  depth: 0.00 },
+  { name: "Coral Garden",    diffs: 4, time: 95,  depth: 0.14 },
+  { name: "Turtle Cove",     diffs: 5, time: 100, depth: 0.28 },
+  { name: "Kelp Forest",     diffs: 5, time: 95,  depth: 0.42 },
+  { name: "Twilight Reef",   diffs: 6, time: 105, depth: 0.56 },
+  { name: "Jellyfish Drift", diffs: 7, time: 110, depth: 0.70 },
+  { name: "Midnight Trench", diffs: 8, time: 115, depth: 0.85 },
+  { name: "Abyssal Glow",    diffs: 9, time: 120, depth: 1.00 },
+];
+const FISH_COLORS = ["#ff9f43", "#ff6b81", "#feca57", "#48dbfb", "#1dd1a1", "#c56cf0", "#ff7f50", "#54a0ff"];
+const CORAL_COLORS = ["#ff6b81", "#ff9f43", "#c56cf0", "#ff4757", "#eccc68", "#7bed9f"];
+/* ---------- scene generation ----------
+   An entity is a plain object; the twin scene is a deep copy with a few
+   entities mutated (recoloured, removed, resized, flipped, moved) or
+   one extra entity added. Each mutation records where it lives so a
+   click can be tested against it. */
+function buildScene(levelIdx) {
+  const rng = mulberry(1337 + levelIdx * 7919);
+  const E = [];
+  const add = e => { e.id = E.length; e.phase = rng() * Math.PI * 2; E.push(e); return e; };
+
+  // backdrop rocks along the sand
+  for (let i = 0; i < 5; i++)
+    add({ type: "rock", x: 40 + i * 118 + rng() * 50, y: SAND_Y + 26 + rng() * 14,
+          s: 34 + rng() * 34, tone: rng() });
+  // branching + fan corals
+  const coralSpots = [70, 180, 300, 415, 500];
+  coralSpots.forEach((x, i) => {
+    if (rng() < 0.82)
+      add({ type: rng() < 0.55 ? "coral" : "fan", x: x + rng() * 36 - 18, y: SAND_Y + 34,
+            s: 0.8 + rng() * 0.55, color: pick(rng, CORAL_COLORS) });
+  });
+  // anemones + seaweed tufts
+  for (let i = 0; i < 4; i++)
+    add({ type: "anemone", x: 60 + rng() * 440, y: SAND_Y + 40 + rng() * 16,
+          s: 0.8 + rng() * 0.5, color: pick(rng, ["#ff9ff3", "#f368e0", "#48dbfb", "#1dd1a1"]) });
+  for (let i = 0; i < 6; i++)
+    add({ type: "weed", x: 30 + rng() * 500, y: SAND_Y + 44, h: 52 + rng() * 62,
+          blades: 3 + Math.floor(rng() * 3), tone: rng() });
+  // starfish + shells on the sand
+  for (let i = 0; i < 3; i++)
+    add({ type: "star", x: 60 + rng() * 440, y: SAND_Y + 34 + rng() * 30,
+          s: 13 + rng() * 7, rot: rng() * 6.28, color: pick(rng, ["#ff9f43", "#ff6b81", "#eccc68", "#c56cf0"]) });
+  for (let i = 0; i < 3; i++)
+    add({ type: "shell", x: 60 + rng() * 440, y: SAND_Y + 38 + rng() * 26,
+          s: 12 + rng() * 6, color: pick(rng, ["#f8e3c9", "#f5c6d6", "#c9e8f8", "#ffe9a8"]) });
+  // fish school
+  const fishN = 6 + levelIdx;
+  for (let i = 0; i < fishN; i++)
+    add({ type: "fish", x: 60 + rng() * 440, y: 60 + rng() * 210,
+          s: 0.75 + rng() * 0.65, dir: rng() < 0.5 ? 1 : -1,
+          color: pick(rng, FISH_COLORS), stripes: Math.floor(rng() * 3) });
+  // jellyfish drift in from level 2
+  if (levelIdx >= 1)
+    for (let i = 0; i < 1 + Math.floor(levelIdx / 2); i++)
+      add({ type: "jelly", x: 80 + rng() * 400, y: 70 + rng() * 130,
+            s: 0.8 + rng() * 0.5, color: pick(rng, ["#f8a5e8", "#a5c8f8", "#b8f8d8", "#f8e3a5"]) });
+  // the turtle visits from level 3
+  if (levelIdx >= 2)
+    add({ type: "turtle", x: 150 + rng() * 260, y: 110 + rng() * 110,
+          s: 1, dir: rng() < 0.5 ? 1 : -1, spots: 4 + Math.floor(rng() * 3) });
+  // bubble vents
+  for (let i = 0; i < 3; i++)
+    add({ type: "bubbles", x: 70 + rng() * 420, y: SAND_Y + 30, n: 4 + Math.floor(rng() * 3) });
+
+  return E;
+}
+
+/* How far an entity drifts from its anchor at time t (seconds).
+   Both reefs use the same t, so they move in perfect sync. */
+function drift(e, t) {
+  switch (e.type) {
+    case "fish":   return { x: Math.sin(t * 0.7 + e.phase) * 13 * e.dir, y: Math.sin(t * 1.7 + e.phase) * 5 };
+    case "turtle": return { x: Math.sin(t * 0.32 + e.phase) * 20 * e.dir, y: Math.sin(t * 0.9 + e.phase) * 6 };
+    case "jelly":  return { x: Math.sin(t * 0.5 + e.phase) * 8, y: Math.sin(t * 1.15 + e.phase) * 9 };
+    default:       return { x: 0, y: 0 };
+  }
+}
+const centerOf = (e, t) => { const d = drift(e, t); return { x: e.x + d.x, y: e.y + d.y }; };
+
+/* Mutations: each returns a label for the end-of-level recap. */
+const MUTATIONS = {
+  fish:    ["recolor", "stripes", "flip", "remove", "resize"],
+  coral:   ["recolor", "remove", "resize"],
+  fan:     ["recolor", "remove"],
+  anemone: ["recolor", "remove"],
+  weed:    ["height", "remove"],
+  star:    ["recolor", "remove", "move"],
+  shell:   ["recolor", "remove", "move"],
+  jelly:   ["recolor", "resize", "remove"],
+  turtle:  ["spots", "flip"],
+  bubbles: ["remove", "count"],
+  rock:    ["resize"],
+};
+const RADIUS = { fish: 40, coral: 46, fan: 44, anemone: 34, weed: 40, star: 32,
+                 shell: 30, jelly: 42, turtle: 58, bubbles: 38, rock: 46 };
+const LABEL = {
+  recolor: e => `the ${e.type} changed colour`, remove: e => `a ${e.type} vanished`,
+  resize: e => `the ${e.type} changed size`, flip: e => `the ${e.type} turned around`,
+  stripes: () => "a fish gained stripes", height: () => "seaweed grew taller",
+  move: e => `the ${e.type} moved`, spots: () => "the turtle's shell spots changed",
+  count: () => "a bubble vent changed", extra: e => `an extra ${e.type} appeared`,
+};
+
+function makeTwin(base, levelIdx) {
+  const rng = mulberry(4242 + levelIdx * 104729);
+  const twin = base.map(e => ({ ...e }));
+  const want = LEVELS[levelIdx].diffs;
+  const diffs = [];
+  const candidates = base.filter(e => MUTATIONS[e.type]).map(e => e.id);
+  // shuffle candidates with the seeded rng
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  const usedSpots = [];
+  const farEnough = (x, y) => usedSpots.every(p => Math.hypot(p.x - x, p.y - y) > 92);
+
+  for (const id of candidates) {
+    if (diffs.length >= want) break;
+    const src = base[id];
+    if (!farEnough(src.x, src.y)) continue;
+    const kind = pick(rng, MUTATIONS[src.type]);
+    const m = twin[id];
+    if (kind === "recolor") {
+      const pool = src.type === "fish" ? FISH_COLORS : CORAL_COLORS.concat(["#48dbfb", "#1dd1a1", "#f8e3c9"]);
+      do { m.color = pick(rng, pool); } while (m.color === src.color);
+    } else if (kind === "remove") m.gone = true;
+    else if (kind === "resize") m.s = src.s * (rng() < 0.5 ? 0.55 : 1.55);
+    else if (kind === "flip") m.dir = -src.dir;
+    else if (kind === "stripes") m.stripes = src.stripes + 2;
+    else if (kind === "height") m.h = src.h * 1.65;
+    else if (kind === "move") m.x = src.x + (src.x > W / 2 ? -64 : 64);
+    else if (kind === "spots") m.spots = src.spots + 3;
+    else if (kind === "count") m.n = src.n + 4;
+    usedSpots.push({ x: src.x, y: src.y });
+    diffs.push({ id, kind, label: LABEL[kind](src), found: false,
+                 x: src.x, y: src.y, r: RADIUS[src.type] || 38 });
+  }
+  // if the reef was too crowded, top up with an extra visitor on the twin
+  while (diffs.length < want) {
+    const e = { type: rng() < 0.6 ? "fish" : "star", id: twin.length,
+                x: 80 + rng() * 400, y: 90 + rng() * 180, s: 0.95, dir: 1,
+                color: pick(rng, FISH_COLORS), stripes: 1, rot: 0.6,
+                phase: rng() * 6.28, extra: true };
+    if (e.type === "star") { e.y = SAND_Y + 44; e.s = 16; }
+    if (!farEnough(e.x, e.y)) continue;
+    twin.push(e);
+    usedSpots.push({ x: e.x, y: e.y });
+    diffs.push({ id: e.id, kind: "extra", label: LABEL.extra(e), found: false,
+                 x: e.x, y: e.y, r: RADIUS[e.type] });
+  }
+  return { twin, diffs };
+}
+/* ---------- drawing ---------- */
+function drawBackdrop(ctx, depth, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, mix([64, 196, 232], [8, 32, 84], depth));
+  g.addColorStop(0.55, mix([18, 128, 184], [5, 20, 62], depth));
+  g.addColorStop(1, mix([10, 84, 138], [3, 12, 44], depth));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // god rays
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 5; i++) {
+    const x = 60 + i * 115 + Math.sin(t * 0.4 + i * 1.7) * 16;
+    const rg = ctx.createLinearGradient(x, 0, x + 70, H);
+    rg.addColorStop(0, `rgba(190,245,255,${0.20 * (1 - depth) + 0.03})`);
+    rg.addColorStop(1, "rgba(190,245,255,0)");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(x, 0); ctx.lineTo(x + 42, 0); ctx.lineTo(x + 130, H); ctx.lineTo(x + 30, H);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // distant reef silhouettes
+  ctx.fillStyle = mix([16, 96, 140], [6, 22, 58], depth);
+  ctx.beginPath(); ctx.moveTo(0, SAND_Y + 6);
+  for (let x = 0; x <= W; x += 40)
+    ctx.lineTo(x, SAND_Y - 26 - Math.abs(Math.sin(x * 0.021)) * 54);
+  ctx.lineTo(W, SAND_Y + 6); ctx.closePath(); ctx.fill();
+  // sand
+  const sg = ctx.createLinearGradient(0, SAND_Y, 0, H);
+  sg.addColorStop(0, mix([240, 220, 168], [96, 92, 110], depth));
+  sg.addColorStop(1, mix([206, 178, 122], [58, 58, 82], depth));
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.moveTo(0, SAND_Y + 14);
+  for (let x = 0; x <= W; x += 28) ctx.lineTo(x, SAND_Y + 10 + Math.sin(x * 0.05) * 5);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+  // caustic sparkles on the sand
+  ctx.fillStyle = `rgba(255,255,235,${0.35 * (1 - depth)})`;
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 67 + Math.sin(t * 1.3 + i) * 9 + W) % W;
+    ctx.beginPath(); ctx.ellipse(x, SAND_Y + 24 + (i * 29) % 40, 7, 2, 0, 0, 6.29); ctx.fill();
+  }
+  // plankton / bioluminescent motes (brighter when deep)
+  for (let i = 0; i < 34; i++) {
+    const x = (i * 97 + t * (4 + (i % 5))) % W;
+    const y = (i * 61 + Math.sin(t * 0.8 + i * 2.1) * 12 + H) % H;
+    ctx.fillStyle = depth > 0.6
+      ? `rgba(140,255,230,${0.25 + 0.45 * Math.abs(Math.sin(t * 2 + i))})`
+      : "rgba(220,250,255,.35)";
+    ctx.beginPath(); ctx.arc(x, y, depth > 0.6 ? 2 : 1.4, 0, 6.29); ctx.fill();
+  }
+}
+
+function shadow(ctx, x, y, rx) {
+  ctx.fillStyle = "rgba(0,30,50,.28)";
+  ctx.beginPath(); ctx.ellipse(x, y, rx, rx * 0.24, 0, 0, 6.29); ctx.fill();
+}
+
+function drawFish(ctx, e, t) {
+  const d = drift(e, t), s = e.s;
+  ctx.save(); ctx.translate(e.x + d.x, e.y + d.y); ctx.scale(e.dir * s, s);
+  const wag = Math.sin(t * 7 + e.phase) * 0.35;
+  // tail
+  ctx.fillStyle = e.color;
+  ctx.beginPath(); ctx.moveTo(-16, 0);
+  ctx.lineTo(-30, -11 + wag * 8); ctx.lineTo(-27, 0); ctx.lineTo(-30, 11 + wag * 8);
+  ctx.closePath(); ctx.fill();
+  // body
+  const g = ctx.createLinearGradient(0, -14, 0, 14);
+  g.addColorStop(0, "#ffffff"); g.addColorStop(0.35, e.color); g.addColorStop(1, e.color);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(0, 0, 21, 13, 0, 0, 6.29); ctx.fill();
+  // stripes clipped to body
+  if (e.stripes > 0) {
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = "rgba(20,40,80,.55)";
+    for (let i = 0; i < e.stripes; i++) ctx.fillRect(-10 + i * 9, -14, 4.5, 28);
+    ctx.restore();
+  }
+  // fin + eye + smile
+  ctx.fillStyle = "rgba(255,255,255,.75)";
+  ctx.beginPath(); ctx.ellipse(-2, 3, 7, 4, -0.6, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(11, -4, 4.6, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#123"; ctx.beginPath(); ctx.arc(12.4, -4, 2.5, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "rgba(10,40,70,.7)"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(15, 3, 4, 0.3, 1.7); ctx.stroke();
+  ctx.restore();
+}
+
+function drawTurtle(ctx, e, t) {
+  const d = drift(e, t);
+  ctx.save(); ctx.translate(e.x + d.x, e.y + d.y); ctx.scale(e.dir * e.s, e.s);
+  const flap = Math.sin(t * 3.2 + e.phase) * 0.4;
+  ctx.fillStyle = "#3fae7a";
+  for (const [fx, fy, a] of [[-26, 14, 0.7 + flap], [24, 16, -0.5 - flap], [-30, -12, -0.8 - flap]])
+    { ctx.save(); ctx.translate(fx, fy); ctx.rotate(a);
+      ctx.beginPath(); ctx.ellipse(0, 0, 15, 6.5, 0, 0, 6.29); ctx.fill(); ctx.restore(); }
+  // head
+  ctx.beginPath(); ctx.arc(44, -4, 11, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(48, -8, 3.6, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#123"; ctx.beginPath(); ctx.arc(49, -8, 2, 0, 6.29); ctx.fill();
+  // shell
+  const g = ctx.createRadialGradient(-8, -14, 6, 0, 0, 46);
+  g.addColorStop(0, "#7ed6a5"); g.addColorStop(1, "#1e7a52");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(0, 0, 40, 27, 0, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = "rgba(10,70,45,.8)"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = "rgba(12,80,52,.75)";
+  for (let i = 0; i < e.spots; i++) {
+    const a = i * 2.4, r = 10 + (i % 3) * 8;
+    ctx.beginPath();
+    ctx.ellipse(Math.cos(a) * r * 1.25, Math.sin(a) * r * 0.8, 7.5, 5.5, a, 0, 6.29);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawJelly(ctx, e, t) {
+  const d = drift(e, t), pulse = 1 + Math.sin(t * 2.6 + e.phase) * 0.08;
+  ctx.save(); ctx.translate(e.x + d.x, e.y + d.y); ctx.scale(e.s * pulse, e.s / pulse);
+  ctx.strokeStyle = e.color; ctx.lineWidth = 3; ctx.lineCap = "round";
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath(); ctx.moveTo(i * 8, 8);
+    ctx.bezierCurveTo(i * 8 + Math.sin(t * 3 + i) * 7, 24, i * 8 - Math.sin(t * 3 + i) * 7, 38, i * 9, 52);
+    ctx.globalAlpha = 0.75; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  const g = ctx.createLinearGradient(0, -26, 0, 12);
+  g.addColorStop(0, "#ffffff"); g.addColorStop(0.4, e.color); g.addColorStop(1, e.color);
+  ctx.fillStyle = g; ctx.globalAlpha = 0.92;
+  ctx.beginPath(); ctx.arc(0, 6, 24, Math.PI, 0);
+  ctx.quadraticCurveTo(12, 14, 0, 10); ctx.quadraticCurveTo(-12, 14, -24, 6);
+  ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  ctx.beginPath(); ctx.ellipse(-8, -12, 6, 9, -0.5, 0, 6.29); ctx.fill();
+  ctx.restore();
+}
+
+function branch(ctx, x, y, len, ang, wid, color, depth) {
+  if (depth === 0 || len < 5) {
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(x, y, wid * 0.85, 0, 6.29); ctx.fill();
+    return;
+  }
+  const nx = x + Math.cos(ang) * len, ny = y + Math.sin(ang) * len;
+  ctx.strokeStyle = color; ctx.lineWidth = wid; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny); ctx.stroke();
+  branch(ctx, nx, ny, len * 0.74, ang - 0.42, wid * 0.72, color, depth - 1);
+  branch(ctx, nx, ny, len * 0.78, ang + 0.36, wid * 0.72, color, depth - 1);
+  if (depth > 2) branch(ctx, nx, ny, len * 0.6, ang + 0.05, wid * 0.6, color, depth - 1);
+}
+
+function drawEntity(ctx, e, t) {
+  if (e.gone) return;
+  switch (e.type) {
+    case "rock": {
+      shadow(ctx, e.x, e.y + 8, e.s);
+      ctx.fillStyle = mix([104, 118, 132], [70, 78, 98], e.tone);
+      ctx.beginPath();
+      ctx.moveTo(e.x - e.s, e.y + 10);
+      ctx.quadraticCurveTo(e.x - e.s * 0.7, e.y - e.s * 0.75, e.x - e.s * 0.1, e.y - e.s * 0.62);
+      ctx.quadraticCurveTo(e.x + e.s * 0.65, e.y - e.s * 0.9, e.x + e.s, e.y + 10);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.18)";
+      ctx.beginPath(); ctx.ellipse(e.x - e.s * 0.25, e.y - e.s * 0.45, e.s * 0.34, e.s * 0.16, -0.4, 0, 6.29); ctx.fill();
+      break;
+    }
+    case "coral":
+      shadow(ctx, e.x, e.y + 6, 30 * e.s);
+      branch(ctx, e.x, e.y + 4, 30 * e.s, -Math.PI / 2, 9 * e.s, e.color, 4);
+      break;
+    case "fan": {
+      shadow(ctx, e.x, e.y + 6, 34 * e.s);
+      ctx.save(); ctx.translate(e.x, e.y + 4); ctx.scale(e.s, e.s);
+      ctx.strokeStyle = e.color; ctx.globalAlpha = 0.9;
+      for (let i = 0; i < 9; i++) {
+        const a = -Math.PI / 2 + (i - 4) * 0.24;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(Math.cos(a) * 30, Math.sin(a) * 30, Math.cos(a) * 54, Math.sin(a) * 54);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 0.35; ctx.lineWidth = 1.2;
+      for (let r = 16; r <= 52; r += 12) {
+        ctx.beginPath(); ctx.arc(0, 0, r, -Math.PI / 2 - 1.05, -Math.PI / 2 + 1.05); ctx.stroke();
+      }
+      ctx.restore(); ctx.globalAlpha = 1;
+      break;
+    }
+    case "anemone": {
+      shadow(ctx, e.x, e.y + 4, 22 * e.s);
+      ctx.save(); ctx.translate(e.x, e.y); ctx.scale(e.s, e.s);
+      ctx.strokeStyle = e.color; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+      for (let i = 0; i < 11; i++) {
+        const a = Math.PI + (i / 10) * Math.PI;
+        const sway = Math.sin(t * 2.4 + e.phase + i) * 3;
+        ctx.beginPath(); ctx.moveTo(0, 2);
+        ctx.quadraticCurveTo(Math.cos(a) * 14, Math.sin(a) * 14 - 4,
+                             Math.cos(a) * 23 + sway, Math.sin(a) * 22 - 8);
+        ctx.stroke();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc(Math.cos(a) * 23 + sway, Math.sin(a) * 22 - 8, 2.6, 0, 6.29); ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+    case "weed": {
+      ctx.strokeStyle = mix([24, 150, 90], [16, 110, 96], e.tone);
+      ctx.lineCap = "round";
+      for (let i = 0; i < e.blades; i++) {
+        const bx = e.x + (i - (e.blades - 1) / 2) * 8;
+        const sway = Math.sin(t * 1.6 + e.phase + i * 0.9) * 11;
+        ctx.lineWidth = 5.5;
+        ctx.beginPath(); ctx.moveTo(bx, e.y);
+        ctx.bezierCurveTo(bx - 6, e.y - e.h * 0.4, bx + sway, e.y - e.h * 0.7, bx + sway * 1.5, e.y - e.h);
+        ctx.stroke();
+      }
+      break;
+    }
+    case "star": {
+      shadow(ctx, e.x, e.y + 5, e.s * 1.15);
+      ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.rot);
+      ctx.fillStyle = e.color; ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? e.s * 0.48 : e.s, a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        ctx[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.8)";
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * e.s * 0.55, Math.sin(a) * e.s * 0.55, 2, 0, 6.29); ctx.fill();
+      }
+      ctx.restore();
+      break;
+    }
+    case "shell": {
+      shadow(ctx, e.x, e.y + 4, e.s * 1.2);
+      ctx.save(); ctx.translate(e.x, e.y);
+      ctx.fillStyle = e.color;
+      ctx.beginPath(); ctx.arc(0, 2, e.s, Math.PI, 0); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(150,90,90,.55)"; ctx.lineWidth = 1.8;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath(); ctx.moveTo(0, 2);
+        ctx.lineTo(Math.sin(i * 0.5) * e.s, 2 - Math.cos(i * 0.5) * e.s); ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+    case "bubbles": {
+      for (let i = 0; i < e.n; i++) {
+        const rise = ((t * 26 + i * 47 + e.phase * 30) % 190);
+        const bx = e.x + Math.sin(t * 2.2 + i * 1.8 + e.phase) * 7 + (i % 3 - 1) * 9;
+        const by = e.y - rise, r = 3.5 + (i % 3) * 2.2;
+        ctx.strokeStyle = "rgba(230,250,255,.85)"; ctx.lineWidth = 1.6;
+        ctx.fillStyle = "rgba(200,240,255,.18)";
+        ctx.beginPath(); ctx.arc(bx, by, r, 0, 6.29); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,.9)";
+        ctx.beginPath(); ctx.arc(bx - r * 0.35, by - r * 0.35, r * 0.28, 0, 6.29); ctx.fill();
+      }
+      break;
+    }
+    case "fish": drawFish(ctx, e, t); break;
+    case "jelly": drawJelly(ctx, e, t); break;
+    case "turtle": drawTurtle(ctx, e, t); break;
+  }
+}
+/* ---------- sound: tiny WebAudio synth, no assets ---------- */
+let audioCtx = null, soundOn = true;
+function tone(freq, dur, type = "sine", vol = 0.16, when = 0, slideTo = null) {
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audioCtx.currentTime + when;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  } catch (_) { /* audio is a garnish, never a blocker */ }
+}
+const sfx = {
+  found: combo => { tone(660 + combo * 60, 0.16, "sine", 0.2, 0, 990 + combo * 80);
+                    tone(1320 + combo * 80, 0.22, "triangle", 0.12, 0.07); },
+  wrong: () => tone(180, 0.22, "sawtooth", 0.08, 0, 110),
+  hint:  () => { tone(880, 0.14, "sine", 0.14); tone(1174, 0.2, "sine", 0.14, 0.12); },
+  win:   () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.34, "triangle", 0.18, i * 0.13)),
+  lose:  () => [392, 330, 262].forEach((f, i) => tone(f, 0.36, "triangle", 0.16, i * 0.17)),
+  click: () => tone(740, 0.07, "triangle", 0.1),
+};
+
+/* ---------- game state ---------- */
+const G = {
+  level: 0, score: 0, combo: 1, lastFindAt: -99, hints: 3,
+  timeLeft: 0, playing: false, startedAt: 0,
+  base: [], twin: [], diffs: [], particles: [], floaters: [], marks: [],
+  hintUntil: 0, hintDiff: null, tutorial: true,
+  best: Number(localStorage.getItem("reefTwinsBest") || 0),
+};
+const now = () => performance.now() / 1000;
+
+function startLevel(idx, keepScore) {
+  G.level = idx;
+  if (!keepScore) { G.score = 0; G.hints = 3; }
+  G.combo = 1; G.lastFindAt = -99;
+  G.base = buildScene(idx);
+  const { twin, diffs } = makeTwin(G.base, idx);
+  G.twin = twin; G.diffs = diffs;
+  G.timeLeft = LEVELS[idx].time;
+  G.particles = []; G.floaters = []; G.marks = [];
+  G.hintDiff = null; G.playing = true;
+  $("tip").innerHTML = idx === 0 && G.tutorial
+    ? "👆 The pulsing ring shows your first difference — <b>click it</b> on either reef!"
+    : `Find <b>${diffs.length} differences</b> in the ${LEVELS[idx].name}. Click either reef!`;
+  syncHud();
+}
+
+function syncHud() {
+  $("hLevel").textContent = `${G.level + 1} / ${LEVELS.length}`;
+  $("hName").textContent = LEVELS[G.level].name;
+  const found = G.diffs.filter(d => d.found).length;
+  $("hFound").textContent = `${found} / ${G.diffs.length}`;
+  $("hScore").textContent = G.score;
+  $("hCombo").textContent = "×" + G.combo;
+  const s = Math.max(0, Math.ceil(G.timeLeft));
+  $("hTime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  $("chipTime").classList.toggle("warn", G.playing && G.timeLeft <= 10);
+  $("dots").innerHTML = G.diffs.map(d => `<span class="dot${d.found ? " on" : ""}"></span>`).join("");
+  $("btnHint").disabled = !G.playing || G.hints <= 0;
+  $("btnHint").textContent = `💡 Hint ×${G.hints} (−150)`;
+}
+
+/* ---------- feedback juice ---------- */
+function burst(x, y, color) {
+  for (let i = 0; i < 26; i++) {
+    const a = Math.random() * 6.29, v = 40 + Math.random() * 130;
+    G.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40,
+                       life: 0.85, max: 0.85, r: 2 + Math.random() * 3.4,
+                       color: Math.random() < 0.4 ? "#ffffff" : color });
+  }
+}
+function floater(x, y, text, color) {
+  G.floaters.push({ x, y, text, color, life: 1.15 });
+}
+
+/* ---------- input ---------- */
+function onTap(cv, ev) {
+  if (!G.playing) return;
+  const rect = cv.getBoundingClientRect();
+  const x = (ev.clientX - rect.left) / rect.width * W;
+  const y = (ev.clientY - rect.top) / rect.height * H;
+  const t = now();
+  // nearest unfound difference, tested against its live (drifting) centre
+  let best = null, bestDist = 1e9;
+  for (const d of G.diffs) {
+    if (d.found) continue;
+    const e = (d.kind === "extra" ? G.twin : G.base)[d.id] || d;
+    const c = e.type ? centerOf(e, t) : d;
+    const dist = Math.hypot(c.x - x, c.y - y);
+    if (dist < d.r && dist < bestDist) { best = d; bestDist = dist; }
+  }
+  if (best) {
+    best.found = true;
+    G.tutorial = false;
+    const quick = t - G.lastFindAt < 6;
+    G.combo = quick ? Math.min(5, G.combo + 1) : 1;
+    G.lastFindAt = t;
+    const pts = 100 * G.combo;
+    G.score += pts;
+    const e = (best.kind === "extra" ? G.twin : G.base)[best.id] || best;
+    const c = e.type ? centerOf(e, t) : best;
+    burst(c.x, c.y, "#5eeaa0");
+    floater(c.x, c.y - 34, `+${pts}`, "#5eeaa0");
+    if (G.combo > 1) floater(c.x, c.y - 58, `COMBO ×${G.combo}`, "#ffd166");
+    sfx.found(G.combo);
+    if (G.hintDiff === best) G.hintDiff = null;
+    const left = G.diffs.filter(d => !d.found).length;
+    $("tip").innerHTML = left
+      ? `Nice catch — that was <b>${best.label}</b>. ${left} to go!`
+      : `That was the last one — <b>${best.label}</b>!`;
+    syncHud();
+    if (left === 0) levelCleared();
+  } else {
+    G.combo = 1;
+    G.timeLeft = Math.max(0, G.timeLeft - 3);
+    G.score = Math.max(0, G.score - 25);
+    G.marks.push({ x, y, life: 0.6 });
+    floater(x, y - 18, "−3s", "#ff6b81");
+    const frame = cv === cvL ? $("frameL") : $("frameR");
+    frame.classList.remove("shake"); void frame.offsetWidth; frame.classList.add("shake");
+    sfx.wrong();
+    syncHud();
+    if (G.timeLeft <= 0) timeUp();
+  }
+}
+cvL.addEventListener("pointerdown", ev => onTap(cvL, ev));
+cvR.addEventListener("pointerdown", ev => onTap(cvR, ev));
+
+$("btnHint").addEventListener("click", () => {
+  if (!G.playing || G.hints <= 0) return;
+  const open = G.diffs.filter(d => !d.found);
+  if (!open.length) return;
+  G.hints--; G.score = Math.max(0, G.score - 150);
+  G.hintDiff = open[Math.floor(Math.random() * open.length)];
+  G.hintUntil = now() + 2.4;
+  sfx.hint(); syncHud();
+});
+$("btnRestart").addEventListener("click", () => { sfx.click(); hideCard(); startLevel(G.level, true); });
+$("btnSound").addEventListener("click", ev => {
+  soundOn = !soundOn;
+  ev.currentTarget.textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
+  if (soundOn) sfx.click();
+});
+
+/* ---------- overlays / flow ---------- */
+function showCard(html) { $("card").innerHTML = html; $("overlay").hidden = false; }
+function hideCard() { $("overlay").hidden = true; }
+function starsFor(score) { return score >= 5200 ? 3 : score >= 3600 ? 2 : 1; }
+
+function levelCleared() {
+  G.playing = false;
+  const bonus = Math.ceil(G.timeLeft) * 5;
+  G.score += bonus;
+  const last = G.level === LEVELS.length - 1;
+  sfx.win(); syncHud();
+  if (last) {
+    const stars = starsFor(G.score);
+    if (G.score > G.best) { G.best = G.score; localStorage.setItem("reefTwinsBest", G.best); }
+    for (let i = 0; i < 5; i++)
+      setTimeout(() => burst(90 + i * 95, 130 + (i % 2) * 90, ["#ffd166", "#5eeaa0", "#48dbfb"][i % 3]), i * 160);
+    showCard(`
+      <h2>🏆 Reef Master!</h2>
+      <div class="stars">${[1, 2, 3].map(i => `<span class="${i <= stars ? "lit" : ""}">★</span>`).join("")}</div>
+      <p>You cleared all ${LEVELS.length} reefs, from sunlit shallows to the glowing abyss.</p>
+      <div class="big">${G.score}</div>
+      <p>final score · best ${G.best}</p>
+      <button id="btnAgain">↺ Dive again</button>`);
+    $("btnAgain").addEventListener("click", () => { sfx.click(); hideCard(); G.tutorial = false; startLevel(0, false); });
+  } else {
+    showCard(`
+      <h2>🎉 ${LEVELS[G.level].name} cleared!</h2>
+      <p>Time bonus <b style="color:var(--accent)">+${bonus}</b> · score ${G.score}</p>
+      <p>Next dive: <b style="color:var(--ink)">${LEVELS[G.level + 1].name}</b> —
+         ${LEVELS[G.level + 1].diffs} differences hiding in deeper water.</p>
+      <button id="btnNext">Dive deeper ↓</button>`);
+    $("btnNext").addEventListener("click", () => { sfx.click(); hideCard(); startLevel(G.level + 1, true); });
+  }
+}
+
+function timeUp() {
+  if (!G.playing) return;
+  G.playing = false;
+  sfx.lose(); syncHud();
+  const missed = G.diffs.filter(d => !d.found);
+  showCard(`
+    <h2>⏰ The tide came in…</h2>
+    <p>You found ${G.diffs.length - missed.length} of ${G.diffs.length} in the ${LEVELS[G.level].name}.
+       Still hiding: ${missed.map(d => d.label).join("; ")}.</p>
+    <div class="big">${G.score}</div>
+    <p>score so far — retrying keeps it, but the reef resets.</p>
+    <button id="btnRetry">↺ Retry this reef</button>`);
+  $("btnRetry").addEventListener("click", () => { sfx.click(); hideCard(); startLevel(G.level, true); });
+}
+
+function welcome() {
+  showCard(`
+    <h2>🐠 Reef Twins 🪸</h2>
+    <p>Two coral reefs, side by side. They look identical — they are not.</p>
+    <div class="how">
+      🔍 Click a difference on <b>either</b> reef to mark it<br>
+      ⏱️ Beat the tide clock — wrong clicks cost 3 seconds<br>
+      🔥 Find them fast to build a combo multiplier<br>
+      💡 Stuck? A hint rings one difference for you<br>
+      🌊 8 reefs, sinking from shallows to the abyss
+    </div>
+    ${G.best ? `<p>Best score: <b style="color:var(--accent)">${G.best}</b></p>` : ""}
+    <button id="btnPlay">▶ Start diving</button>`);
+  $("btnPlay").addEventListener("click", () => { sfx.click(); hideCard(); startLevel(0, false); });
+}
+
+/* ---------- render loop ---------- */
+let lastT = now();
+function drawScene(ctx, entities, depth, t, isTwin) {
+  drawBackdrop(ctx, depth, t);
+  const order = { rock: 0, weed: 1, fan: 2, coral: 2, anemone: 3, star: 3,
+                  shell: 3, bubbles: 4, jelly: 5, turtle: 6, fish: 7 };
+  [...entities].sort((a, b) => order[a.type] - order[b.type])
+    .forEach(e => drawEntity(ctx, e, t));
+  // found rings on both reefs
+  for (const d of G.diffs) {
+    if (!d.found) continue;
+    const e = (d.kind === "extra" ? G.twin : G.base)[d.id] || d;
+    const c = e.type ? centerOf(e, t) : d;
+    ctx.strokeStyle = "#5eeaa0"; ctx.lineWidth = 3.5;
+    ctx.shadowColor = "rgba(94,234,160,.9)"; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(c.x, c.y, d.r * 0.82, 0, 6.29); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#5eeaa0";
+    ctx.beginPath(); ctx.arc(c.x + d.r * 0.58, c.y - d.r * 0.58, 9, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = "#06324a"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(c.x + d.r * 0.58 - 4, c.y - d.r * 0.58);
+    ctx.lineTo(c.x + d.r * 0.58 - 1, c.y - d.r * 0.58 + 3.4);
+    ctx.lineTo(c.x + d.r * 0.58 + 4.4, c.y - d.r * 0.58 - 3.6);
+    ctx.stroke();
+  }
+  // tutorial pulse / hint ring
+  const pulse = (G.tutorial && G.level === 0 && G.playing)
+    ? G.diffs.find(d => !d.found) : (t < G.hintUntil ? G.hintDiff : null);
+  if (pulse && !pulse.found) {
+    const e = (pulse.kind === "extra" ? G.twin : G.base)[pulse.id] || pulse;
+    const c = e.type ? centerOf(e, t) : pulse;
+    const rr = pulse.r * (0.95 + Math.sin(t * 4.4) * 0.16);
+    ctx.strokeStyle = "rgba(255,209,102,.95)"; ctx.lineWidth = 3.5;
+    ctx.setLineDash([9, 7]); ctx.lineDashOffset = -t * 26;
+    ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, 6.29); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // wrong-click X marks (twin side shows them too, briefly)
+  for (const m of G.marks) {
+    ctx.strokeStyle = `rgba(255,107,129,${Math.min(1, m.life * 2)})`;
+    ctx.lineWidth = 4; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(m.x - 11, m.y - 11); ctx.lineTo(m.x + 11, m.y + 11);
+    ctx.moveTo(m.x + 11, m.y - 11); ctx.lineTo(m.x - 11, m.y + 11);
+    ctx.stroke();
+  }
+  void isTwin;
+}
+
+function frame() {
+  const t = now(), dt = Math.min(0.05, t - lastT);
+  lastT = t;
+  if (G.playing) {
+    G.timeLeft -= dt;
+    if (G.timeLeft <= 0) { G.timeLeft = 0; syncHud(); timeUp(); }
+    else if (Math.ceil(G.timeLeft) !== Math.ceil(G.timeLeft + dt)) syncHud();
+  }
+  const depth = LEVELS[G.level].depth;
+  drawScene(ctxL, G.base, depth, t, false);
+  drawScene(ctxR, G.twin, depth, t, true);
+  // particles + floaters ride on both canvases so feedback reads either side
+  for (const ctx of [ctxL, ctxR]) {
+    for (const p of G.particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.max);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "center"; ctx.font = "900 21px 'Segoe UI', system-ui, sans-serif";
+    for (const f of G.floaters) {
+      ctx.globalAlpha = Math.min(1, f.life * 1.6);
+      ctx.lineWidth = 4; ctx.strokeStyle = "rgba(3,34,54,.85)";
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+  G.particles = G.particles.filter(p => (p.life -= dt) > 0)
+    .map(p => ({ ...p, x: p.x + p.vx * dt, y: p.y + p.vy * dt, vy: p.vy + 150 * dt }));
+  G.floaters = G.floaters.filter(f => (f.life -= dt) > 0)
+    .map(f => ({ ...f, y: f.y - 34 * dt }));
+  G.marks = G.marks.filter(m => (m.life -= dt) > 0);
+  requestAnimationFrame(frame);
+}
+
+/* boot: show level 1 behind the welcome card */
+G.base = buildScene(0);
+{ const { twin, diffs } = makeTwin(G.base, 0); G.twin = twin; G.diffs = diffs; }
+G.timeLeft = LEVELS[0].time;
+syncHud();
+welcome();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
