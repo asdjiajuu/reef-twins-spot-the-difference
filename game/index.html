@@ -48,6 +48,10 @@
   .dots { display: flex; gap: 6px; justify-content: center; margin: 2px 0 12px; min-height: 14px; }
   .dot { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(180,235,255,.75); transition: all .25s; }
   .dot.on { background: var(--good); border-color: var(--good); box-shadow: 0 0 10px var(--good); transform: scale(1.15); }
+  .depth { display: flex; gap: 4px; max-width: 520px; margin: 0 auto 12px; }
+  .depth i { flex: 1; height: 7px; border-radius: 99px; background: rgba(150,220,255,.22); transition: all .3s; }
+  .depth i.done { background: linear-gradient(90deg, #48dbfb, var(--good)); }
+  .depth i.here { background: var(--accent); box-shadow: 0 0 9px rgba(255,209,102,.85); }
   .boards { display: flex; gap: 16px; justify-content: center; align-items: flex-start; }
   .board { flex: 1 1 0; max-width: 600px; }
   .board .cap {
@@ -121,6 +125,7 @@
     <div class="chip"><small>COMBO</small><span id="hCombo">×1</span></div>
   </div>
   <div class="dots" id="dots"></div>
+  <div class="depth" id="depth" title="Dive progress"></div>
 
   <div class="boards">
     <div class="board">
@@ -135,6 +140,7 @@
 
   <div class="bar">
     <button id="btnHint">💡 Hint (−150)</button>
+    <button id="btnPause" class="ghost">⏸ Pause</button>
     <button id="btnRestart" class="ghost">↺ Restart level</button>
     <button id="btnSound" class="ghost">🔊 Sound on</button>
   </div>
@@ -284,7 +290,10 @@ function makeTwin(base, levelIdx) {
   const twin = base.map(e => ({ ...e }));
   const want = LEVELS[levelIdx].diffs;
   const diffs = [];
-  const candidates = base.filter(e => MUTATIONS[e.type]).map(e => e.id);
+  // keep differences clear of the frame edges so their rings never clip
+  const candidates = base
+    .filter(e => MUTATIONS[e.type] && e.x > 52 && e.x < W - 52 && e.y > 48)
+    .map(e => e.id);
   // shuffle candidates with the seeded rng
   for (let i = candidates.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -625,7 +634,8 @@ const G = {
   level: 0, score: 0, combo: 1, lastFindAt: -99, hints: 3,
   timeLeft: 0, playing: false, startedAt: 0,
   base: [], twin: [], diffs: [], particles: [], floaters: [], marks: [],
-  hintUntil: 0, hintDiff: null, tutorial: true,
+  hintUntil: 0, hintDiff: null, tutorial: true, paused: false,
+  cursor: null, lastTickSec: -1,
   best: Number(localStorage.getItem("reefTwinsBest") || 0),
 };
 const now = () => performance.now() / 1000;
@@ -639,7 +649,8 @@ function startLevel(idx, keepScore) {
   G.twin = twin; G.diffs = diffs;
   G.timeLeft = LEVELS[idx].time;
   G.particles = []; G.floaters = []; G.marks = [];
-  G.hintDiff = null; G.playing = true;
+  G.hintDiff = null; G.playing = true; G.paused = false; G.lastTickSec = -1;
+  $("btnPause").textContent = "⏸ Pause";
   $("tip").innerHTML = idx === 0 && G.tutorial
     ? "👆 The pulsing ring shows your first difference — <b>click it</b> on either reef!"
     : `Find <b>${diffs.length} differences</b> in the ${LEVELS[idx].name}. Click either reef!`;
@@ -657,6 +668,8 @@ function syncHud() {
   $("hTime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   $("chipTime").classList.toggle("warn", G.playing && G.timeLeft <= 10);
   $("dots").innerHTML = G.diffs.map(d => `<span class="dot${d.found ? " on" : ""}"></span>`).join("");
+  $("depth").innerHTML = LEVELS.map((_, i) =>
+    `<i class="${i < G.level ? "done" : i === G.level ? "here" : ""}"></i>`).join("");
   $("btnHint").disabled = !G.playing || G.hints <= 0;
   $("btnHint").textContent = `💡 Hint ×${G.hints} (−150)`;
 }
@@ -676,11 +689,11 @@ function floater(x, y, text, color) {
 
 /* ---------- input ---------- */
 function onTap(cv, ev) {
-  if (!G.playing) return;
+  if (!G.playing || G.paused) return;
   const rect = cv.getBoundingClientRect();
   const x = (ev.clientX - rect.left) / rect.width * W;
   const y = (ev.clientY - rect.top) / rect.height * H;
-  const t = now();
+  const t = sceneT;   // same clock the scene is drawn with
   // nearest unfound difference, tested against its live (drifting) centre
   let best = null, bestDist = 1e9;
   for (const d of G.diffs) {
@@ -727,13 +740,47 @@ function onTap(cv, ev) {
 cvL.addEventListener("pointerdown", ev => onTap(cvL, ev));
 cvR.addEventListener("pointerdown", ev => onTap(cvR, ev));
 
+/* Mirrored cursor: hovering one reef rings the same spot on the other,
+   so eyes can flick between twins without losing their place. */
+for (const cv of [cvL, cvR]) {
+  cv.addEventListener("pointermove", ev => {
+    const rect = cv.getBoundingClientRect();
+    G.cursor = { x: (ev.clientX - rect.left) / rect.width * W,
+                 y: (ev.clientY - rect.top) / rect.height * H };
+  });
+  cv.addEventListener("pointerleave", () => { G.cursor = null; });
+}
+
+function setPaused(p) {
+  if (!G.playing) return;
+  G.paused = p;
+  $("btnPause").textContent = p ? "▶ Resume" : "⏸ Pause";
+  if (p) showCard(`<h2>⏸ Paused</h2>
+    <p>The reef waits for you. ${G.diffs.filter(d => !d.found).length} differences
+       still hiding in the ${LEVELS[G.level].name}.</p>
+    <button id="btnResume">▶ Keep diving</button>`);
+  else hideCard();
+  const b = $("btnResume");
+  if (b) b.addEventListener("click", () => { sfx.click(); setPaused(false); });
+}
+$("btnPause").addEventListener("click", () => { sfx.click(); setPaused(!G.paused); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && G.playing && !G.paused) setPaused(true);
+});
+document.addEventListener("keydown", ev => {
+  const k = ev.key.toLowerCase();
+  if (k === "p" || k === "escape") setPaused(!G.paused);
+  else if (k === "h") $("btnHint").click();
+  else if (k === "r" && G.playing) { hideCard(); startLevel(G.level, true); }
+});
+
 $("btnHint").addEventListener("click", () => {
   if (!G.playing || G.hints <= 0) return;
   const open = G.diffs.filter(d => !d.found);
   if (!open.length) return;
   G.hints--; G.score = Math.max(0, G.score - 150);
   G.hintDiff = open[Math.floor(Math.random() * open.length)];
-  G.hintUntil = now() + 2.4;
+  G.hintUntil = sceneT + 2.4;
   sfx.hint(); syncHud();
 });
 $("btnRestart").addEventListener("click", () => { sfx.click(); hideCard(); startLevel(G.level, true); });
@@ -802,7 +849,8 @@ function welcome() {
       ⏱️ Beat the tide clock — wrong clicks cost 3 seconds<br>
       🔥 Find them fast to build a combo multiplier<br>
       💡 Stuck? A hint rings one difference for you<br>
-      🌊 8 reefs, sinking from shallows to the abyss
+      🖱️ Your cursor is mirrored on both reefs — compare spot by spot<br>
+      🌊 8 reefs, sinking from shallows to the abyss · keys: H hint, P pause, R restart
     </div>
     ${G.best ? `<p>Best score: <b style="color:var(--accent)">${G.best}</b></p>` : ""}
     <button id="btnPlay">▶ Start diving</button>`);
@@ -810,7 +858,7 @@ function welcome() {
 }
 
 /* ---------- render loop ---------- */
-let lastT = now();
+let lastT = now(), sceneT = 0;
 function drawScene(ctx, entities, depth, t, isTwin) {
   drawBackdrop(ctx, depth, t);
   const order = { rock: 0, weed: 1, fan: 2, coral: 2, anemone: 3, star: 3,
@@ -862,14 +910,27 @@ function drawScene(ctx, entities, depth, t, isTwin) {
 function frame() {
   const t = now(), dt = Math.min(0.05, t - lastT);
   lastT = t;
-  if (G.playing) {
+  if (!G.paused) sceneT += dt;           // the whole reef freezes on pause
+  if (G.playing && !G.paused) {
     G.timeLeft -= dt;
+    const sec = Math.ceil(G.timeLeft);
+    if (sec <= 5 && sec > 0 && sec !== G.lastTickSec) {
+      G.lastTickSec = sec; tone(980, 0.09, "square", 0.05);
+    }
     if (G.timeLeft <= 0) { G.timeLeft = 0; syncHud(); timeUp(); }
-    else if (Math.ceil(G.timeLeft) !== Math.ceil(G.timeLeft + dt)) syncHud();
+    else if (sec !== Math.ceil(G.timeLeft + dt)) syncHud();
   }
   const depth = LEVELS[G.level].depth;
-  drawScene(ctxL, G.base, depth, t, false);
-  drawScene(ctxR, G.twin, depth, t, true);
+  drawScene(ctxL, G.base, depth, sceneT, false);
+  drawScene(ctxR, G.twin, depth, sceneT, true);
+  if (G.cursor && G.playing && !G.paused) {
+    for (const ctx of [ctxL, ctxR]) {
+      ctx.strokeStyle = "rgba(255,255,255,.75)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(G.cursor.x, G.cursor.y, 17, 0, 6.29); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      ctx.beginPath(); ctx.arc(G.cursor.x, G.cursor.y, 2.2, 0, 6.29); ctx.fill();
+    }
+  }
   // particles + floaters ride on both canvases so feedback reads either side
   for (const ctx of [ctxL, ctxR]) {
     for (const p of G.particles) {

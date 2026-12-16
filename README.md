@@ -25,6 +25,8 @@ offline, mouse and touch friendly.
 - ⏱️ Wrong clicks cost 3 seconds and break your combo
 - 🔥 Fast consecutive finds build a ×2–×5 combo multiplier
 - 💡 Three hints per run ring a hiding difference (−150 pts)
+- 🖱️ Mirrored cursor rings the same spot on both reefs; pause (P) freezes
+  the whole scene, auto-pauses when the tab hides; H = hint, R = restart
 - 🌊 8 levels, 3→9 differences, deeper and darker each dive
 - 🏆 Star rating and a persistent best score at the end
 
